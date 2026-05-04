@@ -1,36 +1,60 @@
 import Pyro5.api
+import random
+import threading
+import time
 
-@Pyro5.api.expose
-class Calculadora:
-    def soma(self, a, b):
-        return a + b
+list_process = []
 
-    def hello(self):
-        return "hello"
-    
+id_lider = random.randint(0, 3)
+
 @Pyro5.api.expose
 class Servidor:
-    def registrar_cliente(self, callback):
-        print("Cliente registrado")
 
-        callback.notificacao("Olá cliente! ")
+    def registrar_cliente(self, callback_uri):
 
-        return "callback enviado"
+        global list_process
+
+        callback = Pyro5.api.Proxy(callback_uri)
+
+        list_process.append(callback_uri)
+
+        print(f'Cliente {callback.get_id()} conectado')
+        print(f'Total conectados: {len(list_process)}')
+
+        # quando todos conectarem
+        if len(list_process) == 4:
+            print('\nTODOS PROCESSOS CONECTADOS\n')
+
+        return "Cliente registrado"
+
+
+    def iniciar_cluster(self, callback_uri):
+        global id_lider
+        global list_process
+
+        time.sleep(1)
+
+        
+        callback = Pyro5.api.Proxy(callback_uri)
+        callback.setMyUri(callback_uri)
+
+        callback.setListProcess(list_process)
+        
+        if callback.get_id() == id_lider:
+            callback.become_leader()
+
+        else:
+            callback.become_follower()
+
 
 daemon = Pyro5.api.Daemon()
 
 ns = Pyro5.api.locate_ns()
 
-uri = daemon.register(Calculadora)
-uri2 = daemon.register(Servidor())
+uri = daemon.register(Servidor())
 
-ns.register("servidor", uri2)
+ns.register("servidor", uri)
 
-# ns.register("calculadora", uri)
-
-# print("Servidor pronto.")
-# print('Nº registros: ', ns.count())
-# print("registros: ", ns.list())
-# print("lookup: ", ns.lookup("calculadora"))
+print("Servidor aguardando processos...")
 
 daemon.requestLoop()
